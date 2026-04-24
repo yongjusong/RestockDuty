@@ -1,0 +1,26 @@
+# Title: Docker Compose stack
+# Version: 0.1.0
+# Note: Runs changedetection.io with persistent storage and an attached browser fetcher for JavaScript-heavy product pages.
+
+services:
+  changedetection:
+    image: ghcr.io/dgtlmoon/changedetection.io:latest
+    container_name: changedetection
+    restart: unless-stopped
+    depends_on:
+      - sockpuppetbrowser
+    env_file:
+      - .env
+    environment:
+      TZ: ${SCHEDULE_TIMEZONE}
+      PLAYWRIGHT_DRIVER_URL: ${PLAYWRIGHT_DRIVER_URL}
+    ports:
+      - "127.0.0.1:${CHD_PORT:-5000}:5000"
+    volumes:
+      - ./data/changedetection:/datastore
+
+  sockpuppetbrowser:
+    image: dgtlmoon/sockpuppetbrowser:latest
+    container_name: sockpuppetbrowser
+    restart: unless-stopped
+    shm_size: 2gb

@@ -1,0 +1,20 @@
+# Title: Git ignore rules
+# Version: 0.1.0
+# Note: Excludes local environment files, runtime state, logs, and Python build artifacts.
+
+.DS_Store
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+logs/
+data/state/
