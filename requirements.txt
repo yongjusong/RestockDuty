@@ -3,4 +3,5 @@
 # Note: Provides the minimal libraries needed for environment loading and HTTP-based API integrations.
 
 python-dotenv>=1.0.1,<2.0.0
+PyYAML>=6.0.2,<7.0.0
 requests>=2.32.3,<3.0.0

@@ -1,0 +1,84 @@
+# Policy-driven monitoring schedule.
+# Windows are half-open: start <= t < end.
+
+schedules:
+  weekday:
+    - name: "off"
+      start: "00:00"
+      end: "09:00"
+      interval_seconds:
+    - name: aggressive
+      start: "09:00"
+      end: "11:00"
+      interval_seconds: 45
+    - name: normal
+      start: "11:00"
+      end: "12:00"
+      interval_seconds: 180
+    - name: aggressive
+      start: "12:00"
+      end: "14:00"
+      interval_seconds: 45
+    - name: normal
+      start: "14:00"
+      end: "18:00"
+      interval_seconds: 180
+    - name: relaxed
+      start: "18:00"
+      end: "22:00"
+      interval_seconds: 300
+    - name: fast
+      start: "22:00"
+      end: "24:00"
+      interval_seconds: 90
+  weekend:
+    - name: "off"
+      start: "00:00"
+      end: "10:00"
+      interval_seconds:
+    - name: normal
+      start: "10:00"
+      end: "13:00"
+      interval_seconds: 180
+    - name: aggressive
+      start: "13:00"
+      end: "15:00"
+      interval_seconds: 45
+    - name: normal
+      start: "15:00"
+      end: "20:00"
+      interval_seconds: 180
+    - name: relaxed
+      start: "20:00"
+      end: "24:00"
+      interval_seconds: 300
+  holiday:
+    - name: "off"
+      start: "00:00"
+      end: "10:00"
+      interval_seconds:
+    - name: aggressive
+      start: "10:00"
+      end: "14:00"
+      interval_seconds: 45
+    - name: normal
+      start: "14:00"
+      end: "18:00"
+      interval_seconds: 180
+    - name: relaxed
+      start: "18:00"
+      end: "24:00"
+      interval_seconds: 300
+
+holiday_overrides:
+  - date: "2026-05-05"
+    schedule: holiday
+  - date: "2026-09-24"
+    schedule: holiday
+  - date: "2026-09-25"
+    schedule: holiday
+
+temporary_aggressive:
+  name: aggressive
+  interval_seconds: 45
+  duration_hours: 2

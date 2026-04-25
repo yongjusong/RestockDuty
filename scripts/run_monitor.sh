@@ -20,9 +20,20 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   exit 1
 fi
 
-set -a
-source "${ENV_FILE}"
-set +a
+while IFS= read -r raw_line || [[ -n "${raw_line}" ]]; do
+  line="${raw_line#"${raw_line%%[![:space:]]*}"}"
+  if [[ -z "${line}" || "${line}" == \#* ]]; then
+    continue
+  fi
+
+  key="${line%%=*}"
+  value="${line#*=}"
+  if [[ "${key}" == "${line}" ]]; then
+    continue
+  fi
+
+  export "${key}=${value}"
+done < "${ENV_FILE}"
 
 if [[ -z "${CHD_API_KEY:-}" ]]; then
   echo "CHD_API_KEY is empty in ${ENV_FILE}. Start changedetection.io once, copy the API key from Settings -> API, then rerun." >&2
@@ -56,4 +67,30 @@ if [[ ! -d "${VENV_DIR}" ]]; then
 fi
 
 export PYTHONPATH="${PROJECT_ROOT}/src"
-exec "${VENV_DIR}/bin/python" -m restock_monitor
+
+restart_delay_seconds=5
+quick_exit_threshold_seconds=10
+
+while true; do
+  started_at="$(date +%s)"
+  if "${VENV_DIR}/bin/python" -m restock_monitor; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+
+  if [[ "${exit_code}" -eq 0 ]]; then
+    exit 0
+  fi
+
+  runtime_seconds=$(( $(date +%s) - started_at ))
+  echo "Scheduler exited with status ${exit_code} after ${runtime_seconds}s." >&2
+
+  if (( runtime_seconds < quick_exit_threshold_seconds )); then
+    echo "Startup failed too quickly. Skipping automatic restart to avoid a tight crash loop." >&2
+    exit "${exit_code}"
+  fi
+
+  echo "Restarting scheduler in ${restart_delay_seconds}s..." >&2
+  sleep "${restart_delay_seconds}"
+done

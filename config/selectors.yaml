@@ -1,0 +1,22 @@
+# Lotte Duty Free product detail selectors.
+# The monitor treats the product as buyable only when the buy-now control appears in the buy button block.
+# For the Korean page, "재입고알림" disappearing and "바로구매" appearing is the primary restock signal.
+# This page currently renders the buy controls in the initial server HTML, so requests mode is the default.
+# Keep Playwright/WebDriver available as a fallback if the site moves the buy controls behind client-side rendering.
+# The scheduler uses fallback_fetch_backend when it detects HTTP 403 or anti-bot pages in normal requests mode.
+
+rendering_required: false
+recommended_fetch_backend: html_requests
+fallback_fetch_backend: html_webdriver
+
+include_filters:
+  - ".buyBtn.product_buyBtn > a[onclick*=\"cartLayerPop\"][onclick*=\"'2'\"]"
+  - ".buyBtn.product_buyBtn > a[href*=\"cartPopup('cartForm', '2')\"]"
+  - ".buyBtn.product_buyBtn > a[onclick*=\"loginClick('restock'\"]"
+  - ".buyBtn.product_buyBtn > span.btn_type4.col4"
+
+false_positive_risks:
+  - "Do not monitor the full .buyBtn container because wishlist counters and cosmetic UI state can change."
+  - "Do not rely on full-page text matching because marketing, prices, and review snippets change independently of stock."
+  - "Do not treat the add-to-cart button alone as buyable; this monitor keys on buy-now actions."
+  - "The out-of-stock status text is locale-dependent, so selector presence inside the buy control block is more stable than page-wide text."

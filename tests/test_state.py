@@ -20,10 +20,14 @@ class StateStoreTests(unittest.TestCase):
             original = SchedulerState(
                 watch_uuid="watch-123",
                 watch_url="https://example.com",
+                active_fetch_backend="html_webdriver",
+                last_fetch_backend_switch_at_epoch=300,
+                last_fetch_backend_switch_reason="html_requests blocked: snapshot matched HTTP 403",
                 last_profile_name="aggressive",
                 last_seen_last_checked=100,
                 last_alerted_last_changed=200,
                 last_applied_interval_seconds=45,
+                manual_boost_until_epoch=400,
                 alert_baselined=True,
             )
             store.save(original)

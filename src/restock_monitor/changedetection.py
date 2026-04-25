@@ -1,6 +1,6 @@
 # Title: changedetection.io API client
 # Version: 0.1.0
-# Note: Ensures the target watch exists, applies the restock processor configuration, and updates monitoring state.
+# Note: Ensures the target watch exists, applies selector-focused watch configuration, and updates monitoring state.
 
 from __future__ import annotations
 
@@ -52,6 +52,18 @@ class ChangeDetectionClient:
         )
         return response.json()
 
+    def get_watch_snapshot(self, watch_uuid: str, timestamp: str | int, *, html: bool = False) -> str | None:
+        response = self.http_client.request(
+            "GET",
+            f"{self.api_base_url}/watch/{watch_uuid}/history/{timestamp}",
+            headers=self.api_headers,
+            params={"html": "1"} if html else None,
+            expected_statuses={200, 404},
+        )
+        if response.status_code == 404:
+            return None
+        return response.text
+
     def create_watch(self, payload: dict[str, Any]) -> dict[str, Any]:
         response = self.http_client.request(
             "POST",
@@ -63,59 +75,68 @@ class ChangeDetectionClient:
         return response.json()
 
     def update_watch(self, watch_uuid: str, payload: dict[str, Any]) -> dict[str, Any]:
-        response = self.http_client.request(
+        self.http_client.request(
             "PUT",
             f"{self.api_base_url}/watch/{watch_uuid}",
             headers=self.api_headers,
             json_body=payload,
             expected_statuses={200},
         )
-        return response.json()
+        return self.get_watch(watch_uuid)
 
-    def build_full_watch_payload(self, *, paused: bool, interval_seconds: int) -> dict[str, Any]:
-        webdriver_delay = self.config.webdriver_delay_seconds if self.config.fetch_backend == "html_webdriver" else None
+    def build_full_watch_payload(
+        self,
+        *,
+        paused: bool,
+        interval_seconds: int,
+        fetch_backend: str | None = None,
+    ) -> dict[str, Any]:
+        resolved_fetch_backend = fetch_backend or self.config.fetch_backend
+        webdriver_delay = self._webdriver_delay_for_backend(resolved_fetch_backend)
 
         payload = {
             "url": self.config.product_url,
             "title": self.config.watch_title,
             "paused": paused,
             "notification_muted": True,
-            "fetch_backend": self.config.fetch_backend,
+            "fetch_backend": resolved_fetch_backend,
             "headers": self.config.watch_headers,
             "webdriver_delay": webdriver_delay,
+            "include_filters": self.config.watch_include_filters or None,
             "time_between_check_use_default": False,
             "time_between_check": _interval_payload(interval_seconds),
-            "processor": "restock_diff",
-            "processor_config_restock_diff": {
-                "in_stock_processing": "in_stock_only",
-                "follow_price_changes": False,
-            },
+            "processor": "text_json_diff",
         }
         return _clean_payload(payload)
 
-    def build_static_watch_payload(self) -> dict[str, Any]:
-        webdriver_delay = self.config.webdriver_delay_seconds if self.config.fetch_backend == "html_webdriver" else None
+    def build_static_watch_payload(self, *, fetch_backend: str | None = None) -> dict[str, Any]:
+        resolved_fetch_backend = fetch_backend or self.config.fetch_backend
+        webdriver_delay = self._webdriver_delay_for_backend(resolved_fetch_backend)
 
         payload = {
             "url": self.config.product_url,
             "title": self.config.watch_title,
             "notification_muted": True,
-            "fetch_backend": self.config.fetch_backend,
+            "fetch_backend": resolved_fetch_backend,
             "headers": self.config.watch_headers,
             "webdriver_delay": webdriver_delay,
-            "processor": "restock_diff",
-            "processor_config_restock_diff": {
-                "in_stock_processing": "in_stock_only",
-                "follow_price_changes": False,
-            },
+            "include_filters": self.config.watch_include_filters or None,
+            "processor": "text_json_diff",
         }
         return _clean_payload(payload)
 
     def find_existing_watch(self) -> dict[str, Any] | None:
         watches = self.list_watches()
-        for watch in watches.values():
+        for watch_uuid, watch in watches.items():
+            normalized_watch = dict(watch)
+            normalized_watch.setdefault("uuid", str(watch_uuid))
             if watch.get("url") == self.config.product_url or watch.get("link") == self.config.product_url:
-                return watch
+                return normalized_watch
+        return None
+
+    def _webdriver_delay_for_backend(self, fetch_backend: str) -> int | None:
+        if fetch_backend == "html_webdriver":
+            return self.config.webdriver_delay_seconds
         return None
 
     def ensure_watch(
@@ -125,6 +146,7 @@ class ChangeDetectionClient:
         interval_seconds: int,
         known_watch_uuid: str | None = None,
         synchronize_existing: bool = False,
+        fetch_backend: str | None = None,
     ) -> dict[str, Any]:
         watch: dict[str, Any] | None = None
 
@@ -138,7 +160,13 @@ class ChangeDetectionClient:
             watch = self.find_existing_watch()
 
         if watch is None:
-            created = self.create_watch(self.build_full_watch_payload(paused=paused, interval_seconds=interval_seconds))
+            created = self.create_watch(
+                self.build_full_watch_payload(
+                    paused=paused,
+                    interval_seconds=interval_seconds,
+                    fetch_backend=fetch_backend,
+                )
+            )
             watch_uuid = created.get("uuid")
             if not watch_uuid:
                 raise RuntimeError("changedetection.io did not return a watch UUID after create.")
@@ -146,7 +174,7 @@ class ChangeDetectionClient:
 
         watch_uuid = str(watch["uuid"])
         if synchronize_existing:
-            return self.update_watch(watch_uuid, self.build_static_watch_payload())
+            return self.update_watch(watch_uuid, self.build_static_watch_payload(fetch_backend=fetch_backend))
         return self.get_watch(watch_uuid)
 
     def pause_watch(self, watch_uuid: str) -> dict[str, Any]:
@@ -166,4 +194,15 @@ class ChangeDetectionClient:
                 "time_between_check_use_default": False,
                 "time_between_check": _interval_payload(interval_seconds),
             },
+        )
+
+    def set_watch_fetch_backend(self, watch_uuid: str, *, fetch_backend: str) -> dict[str, Any]:
+        return self.update_watch(
+            watch_uuid,
+            _clean_payload(
+                {
+                    "fetch_backend": fetch_backend,
+                    "webdriver_delay": self._webdriver_delay_for_backend(fetch_backend),
+                }
+            ),
         )
